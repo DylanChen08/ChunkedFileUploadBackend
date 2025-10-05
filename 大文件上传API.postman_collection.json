@@ -1,0 +1,467 @@
+{
+  "info": {
+    "name": "大文件上传API",
+    "description": "大文件分片上传后端服务API集合",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. 创建文件上传会话",
+      "request": {
+        "method": "HEAD",
+        "header": [
+          {
+            "key": "file-name",
+            "value": "example.mp4",
+            "description": "文件名"
+          },
+          {
+            "key": "file-size",
+            "value": "104857600",
+            "description": "文件大小（字节）"
+          },
+          {
+            "key": "chunk-size",
+            "value": "5242880",
+            "description": "分片大小（字节）"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/upload/create",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "create"]
+        },
+        "description": "创建文件上传会话，获取上传token"
+      },
+      "response": [
+        {
+          "name": "成功响应",
+          "originalRequest": {
+            "method": "HEAD",
+            "header": [
+              {
+                "key": "file-name",
+                "value": "example.mp4"
+              },
+              {
+                "key": "file-size",
+                "value": "104857600"
+              },
+              {
+                "key": "chunk-size",
+                "value": "5242880"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/upload/create",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "create"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "plaintext",
+          "header": [
+            {
+              "key": "Upload-Token",
+              "value": "uuid-token"
+            },
+            {
+              "key": "Chunk-Size",
+              "value": "5242880"
+            }
+          ],
+          "body": ""
+        }
+      ]
+    },
+    {
+      "name": "2. Hash校验 - 分片",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"uploadToken\": \"{{uploadToken}}\",\n  \"hash\": \"chunk-hash-value\",\n  \"type\": \"chunk\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/upload/hash-check",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "hash-check"]
+        },
+        "description": "校验分片hash，检查分片是否已存在"
+      },
+      "response": [
+        {
+          "name": "分片不存在",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uploadToken\": \"uuid-token\",\n  \"hash\": \"chunk-hash-value\",\n  \"type\": \"chunk\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/upload/hash-check",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "hash-check"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"hasFile\": false\n}"
+        }
+      ]
+    },
+    {
+      "name": "3. Hash校验 - 文件",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"uploadToken\": \"{{uploadToken}}\",\n  \"hash\": \"file-hash-value\",\n  \"type\": \"file\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/upload/hash-check",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "hash-check"]
+        },
+        "description": "校验文件hash，检查文件是否已存在"
+      },
+      "response": [
+        {
+          "name": "文件不存在",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uploadToken\": \"uuid-token\",\n  \"hash\": \"file-hash-value\",\n  \"type\": \"file\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/upload/hash-check",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "hash-check"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"hasFile\": false,\n  \"rest\": [1, 2, 3]\n}"
+        }
+      ]
+    },
+    {
+      "name": "4. 分片上传",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "uploadToken",
+              "value": "{{uploadToken}}",
+              "type": "text"
+            },
+            {
+              "key": "chunkIndex",
+              "value": "0",
+              "type": "text"
+            },
+            {
+              "key": "chunkHash",
+              "value": "chunk-hash-value",
+              "type": "text"
+            },
+            {
+              "key": "chunk",
+              "type": "file",
+              "src": []
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/upload/chunk",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "chunk"]
+        },
+        "description": "上传文件分片"
+      },
+      "response": [
+        {
+          "name": "上传成功",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "uploadToken",
+                  "value": "uuid-token",
+                  "type": "text"
+                },
+                {
+                  "key": "chunkIndex",
+                  "value": "0",
+                  "type": "text"
+                },
+                {
+                  "key": "chunkHash",
+                  "value": "chunk-hash-value",
+                  "type": "text"
+                },
+                {
+                  "key": "chunk",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/upload/chunk",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "chunk"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"success\": true,\n  \"message\": \"分片上传成功\",\n  \"chunkHash\": \"chunk-hash-value\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "5. 文件合并",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"uploadToken\": \"{{uploadToken}}\",\n  \"fileHash\": \"file-hash-value\",\n  \"fileName\": \"example.mp4\",\n  \"fileSize\": 104857600\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/upload/merge",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "merge"]
+        },
+        "description": "合并所有分片，完成文件上传"
+      },
+      "response": [
+        {
+          "name": "合并成功",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uploadToken\": \"uuid-token\",\n  \"fileHash\": \"file-hash-value\",\n  \"fileName\": \"example.mp4\",\n  \"fileSize\": 104857600\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/upload/merge",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "merge"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"success\": true,\n  \"message\": \"文件合并成功\",\n  \"fileId\": \"file-id\",\n  \"url\": \"/upload/download/file-id\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "6. 获取文件信息",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/upload/file/{{fileId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "file", "{{fileId}}"]
+        },
+        "description": "获取已上传文件的详细信息"
+      },
+      "response": [
+        {
+          "name": "文件信息",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/upload/file/file-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "file", "file-id"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"file-id\",\n  \"name\": \"example.mp4\",\n  \"size\": 104857600,\n  \"hash\": \"file-hash\",\n  \"chunkSize\": 5242880,\n  \"chunks\": [\n    {\n      \"hash\": \"chunk-hash\",\n      \"index\": 0,\n      \"size\": 5242880,\n      \"start\": 0,\n      \"end\": 5242880\n    }\n  ],\n  \"status\": \"completed\",\n  \"uploadToken\": \"upload-token\",\n  \"createdAt\": \"2024-01-01T00:00:00.000Z\",\n  \"completedAt\": \"2024-01-01T00:00:00.000Z\",\n  \"url\": \"/upload/download/file-id\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "7. 下载文件",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/upload/download/{{fileId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "download", "{{fileId}}"]
+        },
+        "description": "下载已上传的文件"
+      },
+      "response": [
+        {
+          "name": "文件下载",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/upload/download/file-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "download", "file-id"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "plaintext",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "key": "Content-Disposition",
+              "value": "attachment; filename=\"example.mp4\""
+            }
+          ],
+          "body": "[Binary File Data]"
+        }
+      ]
+    },
+    {
+      "name": "8. 流式访问文件",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/upload/stream/{{fileId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["upload", "stream", "{{fileId}}"]
+        },
+        "description": "流式访问已上传的文件（用于在线预览）"
+      },
+      "response": [
+        {
+          "name": "文件流",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/upload/stream/file-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["upload", "stream", "file-id"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "plaintext",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "key": "Content-Length",
+              "value": "104857600"
+            }
+          ],
+          "body": "[Binary Stream Data]"
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "uploadToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "fileId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

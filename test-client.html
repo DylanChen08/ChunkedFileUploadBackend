@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大文件上传测试客户端</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            margin: 20px 0;
+            cursor: pointer;
+        }
+        .upload-area:hover {
+            border-color: #007bff;
+        }
+        .progress {
+            width: 100%;
+            height: 20px;
+            background-color: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .progress-bar {
+            height: 100%;
+            background-color: #007bff;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <h1>大文件上传测试客户端</h1>
+    
+    <div class="upload-area" id="uploadArea">
+        <p>点击选择文件或拖拽文件到此区域</p>
+        <input type="file" id="fileInput" style="display: none;">
+    </div>
+    
+    <div id="uploadInfo" style="display: none;">
+        <h3>上传信息</h3>
+        <p><strong>文件名:</strong> <span id="fileName"></span></p>
+        <p><strong>文件大小:</strong> <span id="fileSize"></span></p>
+        <p><strong>分片数量:</strong> <span id="chunkCount"></span></p>
+        <p><strong>分片大小:</strong> <span id="chunkSize"></span></p>
+        
+        <div class="progress">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <p id="progressText">0%</p>
+        
+        <button id="startUpload" onclick="startUpload()">开始上传</button>
+        <button id="pauseUpload" onclick="pauseUpload()" disabled>暂停上传</button>
+        <button id="resumeUpload" onclick="resumeUpload()" disabled>继续上传</button>
+    </div>
+    
+    <div class="log" id="logArea">
+        <div>等待选择文件...</div>
+    </div>
+
+    <script>
+        const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
+        const API_BASE = 'http://localhost:3000';
+        
+        let selectedFile = null;
+        let uploadToken = null;
+        let chunks = [];
+        let uploadedChunks = 0;
+        let isUploading = false;
+        let isPaused = false;
+        
+        // 文件选择处理
+        document.getElementById('uploadArea').addEventListener('click', () => {
+            document.getElementById('fileInput').click();
+        });
+        
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                selectFile(file);
+            }
+        });
+        
+        // 拖拽处理
+        document.getElementById('uploadArea').addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+        
+        document.getElementById('uploadArea').addEventListener('drop', (e) => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (file) {
+                selectFile(file);
+            }
+        });
+        
+        function selectFile(file) {
+            selectedFile = file;
+            log(`选择文件: ${file.name} (${formatFileSize(file.size)})`);
+            
+            // 计算分片
+            const chunkCount = Math.ceil(file.size / CHUNK_SIZE);
+            chunks = [];
+            
+            for (let i = 0; i < chunkCount; i++) {
+                const start = i * CHUNK_SIZE;
+                const end = Math.min(start + CHUNK_SIZE, file.size);
+                chunks.push({
+                    index: i,
+                    start,
+                    end,
+                    blob: file.slice(start, end)
+                });
+            }
+            
+            // 显示文件信息
+            document.getElementById('fileName').textContent = file.name;
+            document.getElementById('fileSize').textContent = formatFileSize(file.size);
+            document.getElementById('chunkCount').textContent = chunkCount;
+            document.getElementById('chunkSize').textContent = formatFileSize(CHUNK_SIZE);
+            document.getElementById('uploadInfo').style.display = 'block';
+            
+            log(`文件分片完成，共 ${chunkCount} 个分片`);
+        }
+        
+        async function startUpload() {
+            if (!selectedFile || isUploading) return;
+            
+            isUploading = true;
+            isPaused = false;
+            uploadedChunks = 0;
+            
+            document.getElementById('startUpload').disabled = true;
+            document.getElementById('pauseUpload').disabled = false;
+            
+            try {
+                // 1. 创建上传会话
+                log('创建上传会话...');
+                const response = await fetch(`${API_BASE}/upload/create`, {
+                    method: 'HEAD',
+                    headers: {
+                        'file-name': selectedFile.name,
+                        'file-size': selectedFile.size.toString(),
+                        'chunk-size': CHUNK_SIZE.toString()
+                    }
+                });
+                
+                uploadToken = response.headers.get('Upload-Token');
+                log(`上传会话创建成功，Token: ${uploadToken}`);
+                
+                // 2. 开始上传分片
+                await uploadChunks();
+                
+            } catch (error) {
+                log(`上传失败: ${error.message}`);
+                resetUpload();
+            }
+        }
+        
+        async function uploadChunks() {
+            for (let i = 0; i < chunks.length; i++) {
+                if (isPaused) {
+                    log('上传已暂停');
+                    return;
+                }
+                
+                const chunk = chunks[i];
+                log(`上传分片 ${i + 1}/${chunks.length}...`);
+                
+                try {
+                    // 计算分片hash
+                    const hash = await calculateChunkHash(chunk.blob);
+                    chunk.hash = hash;
+                    
+                    // 检查分片是否已存在
+                    const checkResponse = await fetch(`${API_BASE}/upload/hash-check`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            uploadToken,
+                            hash,
+                            type: 'chunk'
+                        })
+                    });
+                    
+                    const checkResult = await checkResponse.json();
+                    
+                    if (!checkResult.hasFile) {
+                        // 上传分片
+                        const formData = new FormData();
+                        formData.append('uploadToken', uploadToken);
+                        formData.append('chunkIndex', i.toString());
+                        formData.append('chunkHash', hash);
+                        formData.append('chunk', chunk.blob);
+                        
+                        const uploadResponse = await fetch(`${API_BASE}/upload/chunk`, {
+                            method: 'POST',
+                            body: formData
+                        });
+                        
+                        const uploadResult = await uploadResponse.json();
+                        if (!uploadResult.success) {
+                            throw new Error(uploadResult.message);
+                        }
+                    } else {
+                        log(`分片 ${i + 1} 已存在，跳过上传`);
+                    }
+                    
+                    uploadedChunks++;
+                    updateProgress();
+                    
+                } catch (error) {
+                    log(`分片 ${i + 1} 上传失败: ${error.message}`);
+                    throw error;
+                }
+            }
+            
+            // 3. 合并文件
+            await mergeFile();
+        }
+        
+        async function mergeFile() {
+            log('开始合并文件...');
+            
+            try {
+                // 计算文件hash
+                const fileHash = await calculateFileHash();
+                
+                const response = await fetch(`${API_BASE}/upload/merge`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        uploadToken,
+                        fileHash,
+                        fileName: selectedFile.name,
+                        fileSize: selectedFile.size
+                    })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    log(`文件合并成功！`);
+                    log(`文件ID: ${result.fileId}`);
+                    log(`下载链接: ${API_BASE}${result.url}`);
+                    log(`上传完成！`);
+                } else {
+                    throw new Error(result.message);
+                }
+                
+            } catch (error) {
+                log(`文件合并失败: ${error.message}`);
+                throw error;
+            }
+        }
+        
+        function pauseUpload() {
+            isPaused = true;
+            document.getElementById('pauseUpload').disabled = true;
+            document.getElementById('resumeUpload').disabled = false;
+            log('上传已暂停');
+        }
+        
+        function resumeUpload() {
+            isPaused = false;
+            document.getElementById('pauseUpload').disabled = false;
+            document.getElementById('resumeUpload').disabled = true;
+            log('继续上传...');
+            uploadChunks();
+        }
+        
+        function resetUpload() {
+            isUploading = false;
+            isPaused = false;
+            document.getElementById('startUpload').disabled = false;
+            document.getElementById('pauseUpload').disabled = true;
+            document.getElementById('resumeUpload').disabled = true;
+        }
+        
+        function updateProgress() {
+            const progress = (uploadedChunks / chunks.length) * 100;
+            document.getElementById('progressBar').style.width = progress + '%';
+            document.getElementById('progressText').textContent = Math.round(progress) + '%';
+        }
+        
+        function log(message) {
+            const logArea = document.getElementById('logArea');
+            const timestamp = new Date().toLocaleTimeString();
+            logArea.innerHTML += `<div>[${timestamp}] ${message}</div>`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+        
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+        
+        // 计算分片hash
+        async function calculateChunkHash(blob) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const buffer = e.target.result;
+                    const hash = CryptoJS.MD5(CryptoJS.lib.WordArray.create(buffer)).toString();
+                    resolve(hash);
+                };
+                reader.readAsArrayBuffer(blob);
+            });
+        }
+        
+        // 计算文件hash
+        async function calculateFileHash() {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const buffer = e.target.result;
+                    const hash = CryptoJS.MD5(CryptoJS.lib.WordArray.create(buffer)).toString();
+                    resolve(hash);
+                };
+                reader.readAsArrayBuffer(selectedFile);
+            });
+        }
+    </script>
+    
+    <!-- 引入CryptoJS用于hash计算 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+</body>
+</html>
